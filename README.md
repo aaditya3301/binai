@@ -1,46 +1,14 @@
 # BinAI
 
-BinAI is an API service for detecting bins in images using a YOLO11 ONNX model. It provides a simple HTTP interface for image inference, returning confidence scores and detection results. The API is designed for easy integration into automation, robotics, or smart waste management systems where bin detection is required.
+A Flask image-detection prototype using a YOLO11 ONNX model for identifying waste bins.
 
-## Features
+## Local development
 
-- **YOLO11 ONNX Model:** Fast and efficient bin detection using a pre-trained YOLO11 model.
-- **REST API Endpoints:**
-  - `/` and `/health`: Service status and health checks.
-  - `/detect`: Main detection endpoint. Accepts base64-encoded images and returns detection confidence and bin presence.
-- **Configurable Confidence Thresholds:** Customizable detection sensitivity via API parameters.
-- **Production-ready:** Built with Flask and ONNX Runtime, supports CORS and deployment on platforms like Render.
-
-## How It Works
-
-1. Send a POST request to `/detect` with a base64-encoded image.
-2. The API processes the image, runs inference using YOLO11, and returns:
-   - Whether a bin is detected (`isBin`)
-   - Confidence score for the detection
-   - Contextual message based on confidence
-   - Total detections found in the image
-
-## Example Request
-
-```bash
-curl -X POST https://your-api-url/detect \
-     -H "Content-Type: application/json" \
-     -d '{"image": "<base64_image_data>", "threshold": 0.75}'
-```
-
-## Requirements
-
-- Python
-- Flask
-- ONNX Runtime
-- OpenCV
-- Pillow (PIL)
-
-## Usage
-
-Clone the repository and install dependencies:
-
-```bash
+```sh
 pip install -r requirements.txt
 python app.py
 ```
+
+The service exposes `GET /`, `GET /health` and `POST /detect`. The detection endpoint accepts a base64 image and an optional numeric threshold from 0 to 1. Requests are limited to 15 MiB and images to 20 million pixels; malformed inputs are rejected before inference. Configure `BINAI_ALLOWED_ORIGINS` for the permitted frontend origins.
+
+Models must be trusted. Do not expose the unauthenticated inference endpoint publicly without authentication and rate limits. Detection scores are estimates, not guarantees. No production readiness or accuracy claim is made here.

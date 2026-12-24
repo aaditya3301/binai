@@ -7,9 +7,13 @@ import base64
 from io import BytesIO
 from PIL import Image
 import os
+import math
+import binascii
 
 app = Flask(__name__)
-CORS(app, origins=["*"])
+app.config['MAX_CONTENT_LENGTH'] = 15 * 1024 * 1024
+Image.MAX_IMAGE_PIXELS = 20_000_000
+CORS(app, origins=[v.strip() for v in os.getenv('BINAI_ALLOWED_ORIGINS', 'http://localhost:3000').split(',') if v.strip()])
 
 # Global model variable
 model_session = None
@@ -149,8 +153,8 @@ def detect_bin():
             }), 500
         
         # Get request data
-        data = request.get_json()
-        if not data or 'image' not in data:
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not isinstance(data.get('image'), str):
             return jsonify({
                 "success": False,
                 "error": "No image provided",
@@ -159,6 +163,8 @@ def detect_bin():
         
         image_b64 = data['image']
         confidence_threshold = data.get('threshold', 0.3)
+        if isinstance(confidence_threshold, bool) or not isinstance(confidence_threshold, (int, float)) or not math.isfinite(confidence_threshold) or not 0 <= confidence_threshold <= 1:
+            return jsonify({'success': False, 'error': 'Invalid confidence threshold'}), 400
         
         print(f"🔍 Processing detection request...")
         
@@ -166,8 +172,16 @@ def detect_bin():
         if ',' in image_b64:
             image_b64 = image_b64.split(',')[1]
         
-        image_data = base64.b64decode(image_b64)
-        image_pil = Image.open(BytesIO(image_data))
+        if len(image_b64) > 14_000_000:
+            return jsonify({'success': False, 'error': 'Image too large'}), 413
+        try:
+            image_data = base64.b64decode(image_b64, validate=True)
+            image_pil = Image.open(BytesIO(image_data))
+            if image_pil.width * image_pil.height > 20_000_000:
+                return jsonify({'success': False, 'error': 'Image exceeds pixel limit'}), 413
+            image_pil = image_pil.convert('RGB')
+        except (binascii.Error, ValueError, OSError, Image.DecompressionBombError):
+            return jsonify({'success': False, 'error': 'Invalid image'}), 400
         
         # Convert PIL to OpenCV format
         image_cv = cv2.cvtColor(np.array(image_pil), cv2.COLOR_RGB2BGR)
@@ -223,7 +237,7 @@ def detect_bin():
         print(f"❌ Detection error: {error_msg}")
         return jsonify({
             "success": False,
-            "error": error_msg,
+            "error": "Detection failed",
             "message": "Detection failed",
             "isBin": False,
             "lowestConfidence": 0,
@@ -250,4 +264,4 @@ if __name__ == '__main__':
     debug_mode = os.environ.get('FLASK_ENV') == 'development'
     
     print(f"🌟 Server starting on port {port}")
-    app.run(host='0.0.0.0', port=port, debug=debug_mode)
+    app.run(host='0.0.0.0', port=port, debug=False)
